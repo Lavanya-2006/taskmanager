@@ -34,7 +34,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.get('/api/ready', (req, res) => {
+app.get('/api/ready', ensureDatabaseConnection, (req, res) => {
   const isDatabaseConnected = mongoose.connection.readyState === 1;
 
   res.status(isDatabaseConnected ? 200 : 503).json({
