@@ -12,6 +12,9 @@
   "author": "",
   "license": "ISC",
   "description": "TaskFlow REST API",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",

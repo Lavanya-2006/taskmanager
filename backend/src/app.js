@@ -1,3 +1,7 @@
+if (process.env.VERCEL) {
+  require('./config/env');
+}
+
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const cors = require('cors');
@@ -10,6 +14,7 @@ const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 const originGuard = require('./middleware/originGuard');
 const requestLogger = require('./middleware/requestLogger');
+const ensureDatabaseConnection = require('./middleware/ensureDatabaseConnection');
 
 const app = express();
 
@@ -41,6 +46,7 @@ app.get('/api/ready', (req, res) => {
   });
 });
 
+app.use(ensureDatabaseConnection);
 app.use('/api/auth', authRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use(notFound);

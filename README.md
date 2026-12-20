@@ -108,4 +108,23 @@ The root `Jenkinsfile` defines CI only; it does not deploy to production. Config
 
 The pipeline checks out the source, installs locked dependencies, runs Oxlint and both test suites, builds the frontend, then builds API and frontend images tagged with the full Git commit SHA and Jenkins build number. This produces a unique tag per build; it does not push a mutable `latest` tag. On the `main` branch only, it pushes those tags to GitHub Container Registry (GHCR). Create a Jenkins username/password credential with ID `ghcr-push`; use a GitHub account username and a personal access token (classic) with only the `write:packages` scope. GitHub Packages currently requires classic tokens for registry authentication. Store the token only in Jenkins, rotate/revoke it when needed, and never put it in the Jenkinsfile or repository. If the GHCR packages should be publicly pullable, set their package visibility in GitHub after the first push.
 
-The GHCR push is a CI artifact, not a production deployment. Vercel does not run this Compose stack or these Docker images; the later Vercel deployment will use a Vercel-compatible frontend/API arrangement and separate deployment configuration. Production deployment remains a separate, explicit step and must not be added as an automatic Jenkins stage without an approval and deployment strategy.
+The GHCR push is a CI artifact, not a production deployment. Vercel does not run this Compose stack or these Docker images; Vercel will deploy the frontend and API as separate projects. Production deployment remains a separate, explicit step and must not be added as an automatic Jenkins stage without an approval and deployment strategy.
+
+## Vercel deployment
+
+Vercel replaces Azure as the planned deployment target. Use two Vercel projects connected to this GitHub repository: an API project with its Root Directory set to `backend`, and a frontend project with its Root Directory set to `frontend`. Vercel detects the exported Express app in `backend/src/app.js`; the frontend uses Vite's detected build settings. These projects run as Vercel deployments, not as the Docker Compose containers.
+
+Configure the API project's Production environment variables in the Vercel dashboard:
+
+- `MONGODB_URI`: the Atlas connection string.
+- `JWT_SECRET`: a randomly generated secret of at least 32 bytes.
+- `FRONTEND_ORIGINS`: the exact frontend origin, including `https://` and no trailing slash.
+- `AUTH_COOKIE_SAME_SITE`: `none`, required for credentialed requests between the separate Vercel project origins. Vercel cookies are marked `Secure`.
+
+Configure the frontend project's `VITE_API_BASE_URL` to `https://<api-project-domain>/api`. The frontend already sends credentialed Axios requests; the API CORS allowlist must exactly match the frontend origin. For Preview deployments, set Preview environment variables too and include the exact preview origin in `FRONTEND_ORIGINS`. Never put production secrets in a frontend variable or commit local `.env` files.
+
+Configure Atlas Network Access for the Vercel API's outbound connectivity and selected region/plan. Do not use `0.0.0.0/0` for production; if the plan cannot provide an appropriate restricted egress path, resolve that limitation before production deployment. Use a separate Atlas database for Preview deployments, or disable Preview deployments until one is available.
+
+The API connects to Atlas on demand and reuses the Mongoose connection in a warm function instance. A small connection pool is used to limit Atlas connections across serverless instances. `/api/health` is a liveness check; `/api/ready` reports the current database connection state.
+
+Review the Vercel project's environment variables and domains before deploying. Vercel may send a new project's first deployment to Production, so do not trigger that first deployment until the Production configuration is reviewed and deployment is explicitly approved. Test a Preview deployment before promoting changes to Production. Rollback is performed by promoting a previously successful Vercel deployment; preserve Atlas backups independently.

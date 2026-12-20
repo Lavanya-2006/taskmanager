@@ -28,6 +28,10 @@ if (
   throw new Error('JWT_SECRET is required and must be at least 32 bytes.');
 }
 
+if (process.env.VERCEL && !process.env.FRONTEND_ORIGINS) {
+  throw new Error('FRONTEND_ORIGINS is required for Vercel deployments.');
+}
+
 const frontendOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim())

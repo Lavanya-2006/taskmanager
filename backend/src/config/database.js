@@ -16,6 +16,7 @@ mongoose.connection.on('disconnected', () => {
 
 async function connectDatabase(uri) {
   await mongoose.connect(uri, {
+    maxPoolSize: 10,
     serverSelectionTimeoutMS: 10000,
   });
 
