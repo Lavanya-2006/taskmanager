@@ -79,3 +79,33 @@ npm test
 ```
 
 The backend tests use Supertest with mocked service/database boundaries and do not write to Atlas. The frontend tests use Vitest, jsdom, and Testing Library.
+
+## Docker Compose
+
+Docker Desktop with Docker Compose is required. MongoDB remains external in Atlas; Compose does not start a MongoDB container. Before starting the stack, make sure `backend\.env` contains a valid `MONGODB_URI` and a random `JWT_SECRET` of at least 32 bytes. That file is passed to the API container at runtime and is not copied into either image.
+
+Start the application from the repository root:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+Invoke-RestMethod http://localhost:8080/api/health
+```
+
+The frontend container serves the built React app with Nginx on container port `80`, published as host port `8080` by default. Change the host port by setting `TASKFLOW_PORT` before starting Compose; if you change it, also set `TASKFLOW_FRONTEND_ORIGINS` to the corresponding browser origin (for example, `http://localhost:8081`). The API listens on container port `5000` and is not published directly to the host; Nginx proxies `/api` requests to it over the Compose network. Compose waits for the API health check before starting the frontend.
+
+Stop the containers with:
+
+```powershell
+docker compose down
+```
+
+The frontend image uses a multi-stage build and serves only the production Vite output. The API image installs production dependencies in a separate build stage and runs as the non-root `node` user. Neither image includes local environment files or `node_modules`.
+
+## Jenkins CI
+
+The root `Jenkinsfile` defines CI only; it does not deploy to production. Configure a Jenkins **Multibranch Pipeline** for this GitHub repository and a webhook that notifies Jenkins when changes are pushed. The agent must use Linux, have Node.js 22, npm, Git, and Docker Engine installed, and be labeled `linux-docker`.
+
+The pipeline checks out the source, installs locked dependencies, runs Oxlint and both test suites, builds the frontend, then builds API and frontend images tagged with the full Git commit SHA and Jenkins build number. This produces a unique tag per build; it does not push a mutable `latest` tag. On the `main` branch only, it pushes those tags to GitHub Container Registry (GHCR). Create a Jenkins username/password credential with ID `ghcr-push`; use a GitHub account username and a personal access token (classic) with only the `write:packages` scope. GitHub Packages currently requires classic tokens for registry authentication. Store the token only in Jenkins, rotate/revoke it when needed, and never put it in the Jenkinsfile or repository. If the GHCR packages should be publicly pullable, set their package visibility in GitHub after the first push.
+
+The GHCR push is a CI artifact, not a production deployment. Vercel does not run this Compose stack or these Docker images; the later Vercel deployment will use a Vercel-compatible frontend/API arrangement and separate deployment configuration. Production deployment remains a separate, explicit step and must not be added as an automatic Jenkins stage without an approval and deployment strategy.
